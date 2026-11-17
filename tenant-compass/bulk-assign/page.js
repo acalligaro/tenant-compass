@@ -21,6 +21,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const SCRIPTS = new Set(['ps', 'sh', 'cattr']);
   const INTENTS = { required: 'bulkAssign.intent.required', available: 'bulkAssign.intent.available', availableWithoutEnrollment: 'bulkAssign.intent.availableWithoutEnrollment', uninstall: 'bulkAssign.intent.uninstall' };
+  const SHORT = { required: 'bulkAssign.short.required', available: 'bulkAssign.short.available', availableWithoutEnrollment: 'bulkAssign.short.availableWithoutEnrollment', uninstall: 'bulkAssign.short.uninstall' };
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(`
     :host { all: initial; color-scheme: light; }
@@ -42,6 +43,15 @@
     .row small.done { color: #107c10; }
     .row small.unknown, .row small.skipped { color: #8a5300; font-weight: 600; }
     .chip { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: #eff6fc; color: #005a9e; font-size: 11px; }
+    .chip.on { background: #dff6dd; color: #0e700e; }
+    .chip.off { background: #f3f2f1; color: #605e5c; }
+    .chip.unread { background: #fff4ce; color: #8a5300; }
+    .tip { position: fixed; z-index: 2147483003; max-width: 360px; padding: 10px 12px; border-radius: 10px; background: #1b1a19; color: #fff;
+           box-shadow: 0 8px 24px rgba(0,0,0,.3); pointer-events: none; overflow-wrap: anywhere; }
+    .tip[hidden] { display: none; }
+    .tip b { display: block; margin-top: 6px; font-weight: 600; color: #c7e0f4; }
+    .tip b:first-child { margin-top: 0; }
+    .tip div { padding-left: 10px; font-size: 12px; }
     input[type=checkbox] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #0078d4; cursor: pointer; }
     .foot { padding: 12px 16px 14px; margin-top: 10px; border-top: 1px solid #f3f2f1; display: flex; flex-direction: column; gap: 10px; }
     button.act { flex: 1; background: #0078d4; color: #fff; border: 0; border-radius: 10px; padding: 8px 10px; font-weight: 600; cursor: pointer; }
@@ -72,25 +82,44 @@
   function setStatus(text) { lastStatus = text; if (panel) ui.status.textContent = text; }
 
   function visible() {
-    const q = ui.search.value.trim().toLowerCase(), kind = ui.type.value, os = ui.os.value, by = { group: ui.group.value, filter: ui.filter.value, tag: ui.tag.value };
+    const q = ui.search.value.trim().toLowerCase(), kind = ui.type.value, os = ui.os.value, by = { group: ui.group.value, filter: ui.filter.value, tag: ui.tag.value, state: ui.state.value };
     return (items || []).filter(i => (!kind || i.kind === kind) && (!os || S.platformsOf(i).includes(os)) && (!q || String(i.name).toLowerCase().includes(q)) && B.matches(i, by));
   }
 
   const groupLabel = ref => (ref === 'allUsers' ? T('assignForm.allUsers') : ref === 'allDevices' ? T('assignForm.allDevices') : names.groups.get(ref) || ref);
   const tagLabel = id => names.tags.get(id) || id;
 
-  // Tooltip of a row: its assignments (deployment type for an app, filter) and its scope tags, as read with the list.
-  function assignmentText(a) {
+  // Badge of a row: assigned or not. An app shows its deployment types instead, as they differ a lot (required installs, available does not).
+  function stateChip(i) {
+    const on = B.isAssigned(i), types = i.kind === 'app' && on ? [...new Set(i.assignments.filter(a => !B.isExclusion(a?.target)).map(a => (SHORT[a?.intent] ? T(SHORT[a.intent]) : a?.intent || '?')))] : [];
+    const text = on === null ? T('bulkAssign.hover.unread') : !on ? T('bulkAssign.state.none') : types.length ? types.join(' · ') : T('bulkAssign.state.assigned');
+    return el('span', { className: 'chip ' + (on === null ? 'unread' : on ? 'on' : 'off'), textContent: text });
+  }
+
+  // Tooltip of a row: its assignments grouped like the portal (deployment type for an app, included then excluded otherwise), filter, scope tags.
+  function assignmentText(i, a) {
     const t = a?.target || {}, ref = B.targetRef(t), f = B.filterOf(t);
-    const mode = B.isExclusion(t) ? T('bulkAssign.hover.excluded') : INTENTS[a?.intent] ? T(INTENTS[a.intent]) : T('bulkAssign.hover.included');
     const target = ref ? groupLabel(ref) : String(t['@odata.type'] || '?').replace('#microsoft.graph.', '');
     const filter = f ? ' · ' + T('bulkAssign.hover.filter', { name: names.filters.get(f) || f, mode: T(t.deviceAndAppManagementAssignmentFilterType === 'exclude' ? 'assignForm.exclude' : 'assignForm.include') }) : '';
-    return '• ' + T('bulkAssign.hover.line', { mode, target }) + filter;
+    return (i.kind === 'app' && B.isExclusion(t) ? T('bulkAssign.hover.line', { mode: T('bulkAssign.hover.excluded'), target }) : target) + filter;
   }
-  function hoverText(i) {
-    const head = !i.assignments ? [T('bulkAssign.hover.unread')] : !i.assignments.length ? [T('bulkAssign.hover.none')] : [T('bulkAssign.hover.title'), ...i.assignments.map(assignmentText)];
-    return [...head, ...(i.tags ? [T('bulkAssign.hover.tags', { tags: i.tags.map(tagLabel).join(', ') })] : [])].join('\n');
+  const sectionLabel = key => (key === 'include' ? T('bulkAssign.hover.included') : key === 'exclude' ? T('bulkAssign.hover.excluded') : INTENTS[key] ? T(INTENTS[key]) : key || '?');
+  function tipContent(i) {
+    const parts = !i.assignments ? [el('b', { textContent: T('bulkAssign.hover.unread') })]
+      : B.sections(i).flatMap(s => [el('b', { textContent: sectionLabel(s.key) }), ...s.list.map(a => el('div', { textContent: assignmentText(i, a) }))]);
+    if (!parts.length) parts.push(el('b', { textContent: T('bulkAssign.hover.none') }));
+    if (i.tags) parts.push(el('b', { textContent: T('bulkAssign.hover.tags') }), el('div', { textContent: i.tags.map(tagLabel).join(', ') }));
+    return parts;
   }
+  // Beside the row, on the side of the panel with room, kept inside the window.
+  function showTip(row, i) {
+    ui.tip.replaceChildren(...tipContent(i));
+    ui.tip.hidden = false;
+    const r = row.getBoundingClientRect(), w = ui.tip.offsetWidth, h = ui.tip.offsetHeight;
+    ui.tip.style.left = `${r.right + 12 + w < innerWidth ? r.right + 12 : Math.max(8, r.left - w - 12)}px`;
+    ui.tip.style.top = `${Math.max(8, Math.min(r.top, innerHeight - h - 8))}px`;
+  }
+  const hideTip = () => { if (ui.tip) ui.tip.hidden = true; };
 
   // Choices of the three filters, from the rows. A choice that no row holds any more goes back to "any".
   function fillFacets() {
@@ -115,11 +144,15 @@
 
   function renderList() {
     if (!panel) return;
+    hideTip(); // the row under the mouse is about to be replaced
     ui.list.replaceChildren(...visible().map(i => {
-      const box = el('input', { type: 'checkbox', checked: checked.has(i.key), disabled: running, onchange: () => { box.checked ? checked.add(i.key) : checked.delete(i.key); renderGo(); } });
+      const box = el('input', { type: 'checkbox', checked: checked.has(i.key), disabled: running, onchange: () => { box.checked ? checked.add(i.key) : checked.delete(i.key); renderGo(); },
+        onfocus: () => showTip(row, i), onblur: hideTip });
       const r = results.get(i.key);
-      return el('label', { className: 'row', title: hoverText(i) }, box, el('span', {}, i.name, el('small', {}, i.type, ...S.platformsOf(i).map(o => el('span', { className: 'chip', textContent: o }))),
-        ...resultLine('bulkAssign.res.assign', r?.assign), ...resultLine('bulkAssign.res.tags', r?.tags)));
+      const row = el('label', { className: 'row', onmouseenter: () => showTip(row, i), onmouseleave: hideTip }, box,
+        el('span', {}, i.name, stateChip(i), el('small', {}, i.type, ...S.platformsOf(i).map(o => el('span', { className: 'chip', textContent: o }))),
+          ...resultLine('bulkAssign.res.assign', r?.assign), ...resultLine('bulkAssign.res.tags', r?.tags)));
+      return row;
     }));
     renderGo();
   }
@@ -215,7 +248,7 @@
   const opened = window.__tenantCompassExclusive ? window.__tenantCompassExclusive('bulk-assign', () => { if (panel) toggle(); }) : () => {};
 
   function toggle() {
-    if (panel) { panel.remove(); panel = null; clearInterval(poll); return; }
+    if (panel) { panel.remove(); panel = null; clearInterval(poll); hideTip(); return; }
     ui.tenant = el('div', { textContent: T('bulkAssign.status.searching') });
     ui.search = el('input', { type: 'search', placeholder: T('bulkAssign.ui.search'), title: T('bulkAssign.ui.search'), oninput: renderList });
     ui.all = el('input', { type: 'checkbox', title: T('bulkAssign.ui.selectAll'), onchange: () => {
@@ -224,6 +257,9 @@
     } });
     ui.type = el('select', { onchange: renderList }, el('option', { value: '', textContent: T('bulkAssign.ui.allTypes') }), ...B.KINDS.map(k => el('option', { value: k, textContent: T('asBuilt.src.' + k) })));
     ui.os = el('select', { onchange: renderList }, el('option', { value: '', textContent: T('bulkAssign.ui.allOs') }));
+    ui.state = el('select', { onchange: renderList, title: T('bulkAssign.ui.stateFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyState') }),
+      el('option', { value: 'assigned', textContent: T('bulkAssign.state.assigned') }), el('option', { value: 'none', textContent: T('bulkAssign.state.none') }),
+      el('optgroup', { label: T('bulkAssign.ui.appsOnly') }, ...Object.entries(SHORT).map(([value, key]) => el('option', { value, textContent: T(key) }))));
     ui.group = el('select', { onchange: renderList, title: T('bulkAssign.ui.groupFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyGroup') }));
     ui.filter = el('select', { onchange: renderList, title: T('bulkAssign.ui.filterFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyFilter') }));
     ui.tag = el('select', { onchange: renderList, title: T('bulkAssign.ui.tagFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyTag') }));
@@ -238,7 +274,7 @@
     ui.go = el('button', { className: 'act', disabled: true, textContent: T('bulkAssign.ui.go', { n: 0 }), onclick: askConfirm });
     const head = el('div', { className: 'head', title: T('bulkAssign.ui.drag') }, T('bulkAssign.ui.title'), el('span', { className: 'tools' }, ...(window.__tenantCompassPin ? [window.__tenantCompassPin('bulk-assign')] : []), el('button', { className: 'x', textContent: '×', title: T('bulkAssign.ui.close'), onclick: toggle })));
     panel = el('div', { className: 'panel' }, head, el('div', { className: 'bar' }, ui.tenant), el('div', { className: 'bar' }, ui.all, ui.search),
-      el('div', { className: 'bar' }, ui.type, ui.os), el('div', { className: 'bar' }, ui.group, ui.filter, ui.tag), ui.list, form.root, ui.intentRow, el('div', { className: 'foot' }, ui.progress, ui.status, ui.go));
+      el('div', { className: 'bar' }, ui.type, ui.os, ui.state), el('div', { className: 'bar' }, ui.group, ui.filter, ui.tag), ui.list, form.root, ui.intentRow, el('div', { className: 'foot' }, ui.progress, ui.status, ui.go));
     ui.root.append(panel);
     opened();
     if (window.__tenantCompassDrag) window.__tenantCompassDrag(panel, head, 'bulk-assign-panel');
@@ -260,7 +296,8 @@
     ui.root = host.attachShadow({ mode: 'closed' });
     ui.root.adoptedStyleSheets = [sheet];
     const fab = el('button', { className: 'fab', textContent: T('bulkAssign.ui.fab'), title: T('bulkAssign.ui.fabTitle'), onclick: toggle });
-    ui.root.append(fab);
+    ui.tip = el('div', { className: 'tip', hidden: true, role: 'tooltip' }); // outside the panel: not clipped by its scroll
+    ui.root.append(fab, ui.tip);
     document.body.append(host);
     window.__tenantCompassLayer?.('bulk-assign', host);
     if (window.__tenantCompassDrag) window.__tenantCompassDrag(fab, fab, 'bulk-assign-fab');

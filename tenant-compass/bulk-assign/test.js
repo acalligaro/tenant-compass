@@ -293,6 +293,27 @@ assert.deepStrictEqual(A.groupsIn(null), []);
   assert.deepStrictEqual(keep({ tag: '0', group: 'allDevices' }), ['sc']);
   assert.deepStrictEqual(B.facets(rows), { groups: ['g2', 'g9', 'allDevices'], filters: ['f'], tags: ['0', '7'] });
 
+  // Assigned or not: exclusions alone deploy nothing, an unread list is neither
+  const onlyExcluded = { kind: 'comp', assignments: [{ target: excluded }], tags: [] }, empty = { kind: 'sh', assignments: [], tags: [] };
+  const appRow = { kind: 'app', tags: [], assignments: [{ intent: 'available', target: groupOf('g1') }, { intent: 'required', target: excluded },
+    { intent: 'required', target: { '@odata.type': G + 'allDevicesAssignmentTarget' } }, { intent: 'uninstall', target: excluded }] };
+  assert.deepStrictEqual([rowA, rowB, rowC, onlyExcluded, empty, appRow].map(B.isAssigned), [true, true, null, false, false, true]);
+  const pool = [rowA, rowC, onlyExcluded, empty, appRow];
+  const inState = state => pool.filter(r => B.matches(r, { state })).map(r => r.kind);
+  assert.deepStrictEqual(inState('assigned'), ['dc', 'app']);
+  assert.deepStrictEqual(inState('none'), ['comp', 'sh']);
+  assert.deepStrictEqual(inState('required'), ['app']);
+  assert.deepStrictEqual(inState('uninstall'), []); // excluded only: nothing uninstalled
+  assert.deepStrictEqual(inState('available'), ['app']);
+
+  // Tooltip sections: portal order, app by deployment type with its exclusions, others included then excluded
+  const keys = item => B.sections(item).map(s => [s.key, s.list.length]);
+  assert.deepStrictEqual(keys(appRow), [['required', 2], ['available', 1], ['uninstall', 1]]);
+  assert.deepStrictEqual(keys(rowA), [['include', 1], ['exclude', 1]]);
+  assert.deepStrictEqual(keys(onlyExcluded), [['exclude', 1]]);
+  assert.deepStrictEqual(keys(rowC), []);
+  assert.deepStrictEqual(keys({ kind: 'app', assignments: [{ target: groupOf('g1') }] }), [['', 1]]); // no intent: kept, not hidden
+
   // Group names: closed URL with GUIDs only, by batches of 15
   const gid = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
   assert.strictEqual(B.groupNamesUrl(['x', "' or 1 eq 1"]), null);

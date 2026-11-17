@@ -51,10 +51,26 @@
   const isExclusion = t => t?.['@odata.type'] === G + 'exclusionGroupAssignmentTarget';
   const filterOf = t => t?.deviceAndAppManagementAssignmentFilterId || '';
 
-  // The three filters of the list, '' = any. Group and filter: the same assignment must hold both.
-  // Assignments not read never match a group or a filter.
-  function matches(item, { group = '', filter = '', tag = '' } = {}) {
+  // Assigned: at least one included target, exclusions alone deploy nothing. null: assignments not read.
+  const isAssigned = item => (item.assignments ? item.assignments.some(a => !isExclusion(a?.target)) : null);
+  // state: 'assigned', 'none', or a deployment type of the apps (an included target with that intent).
+  const inState = (item, state) => (state === 'assigned' ? isAssigned(item) === true : state === 'none' ? isAssigned(item) === false
+    : (item.assignments || []).some(a => a?.intent === state && !isExclusion(a?.target)));
+
+  // Sections of the tooltip, in the portal's order. An app: one per deployment type, its exclusions inside. Others: included, excluded.
+  const INTENTS = ['required', 'available', 'availableWithoutEnrollment', 'uninstall'];
+  function sections(item) {
+    const list = item.assignments || [], app = item.kind === 'app';
+    const keyOf = a => (app ? a?.intent || '' : isExclusion(a?.target) ? 'exclude' : 'include');
+    const keys = app ? [...new Set([...INTENTS, ...list.map(keyOf)])] : ['include', 'exclude'];
+    return keys.map(key => ({ key, list: list.filter(a => keyOf(a) === key) })).filter(s => s.list.length);
+  }
+
+  // The filters of the list, '' = any. Group and filter: the same assignment must hold both.
+  // Assignments not read never match a state, a group or a filter.
+  function matches(item, { group = '', filter = '', tag = '', state = '' } = {}) {
     if (tag && !(item.tags || []).includes(tag)) return false;
+    if (state && !inState(item, state)) return false;
     if (!group && !filter) return true;
     return (item.assignments || []).some(a => (!group || targetRef(a?.target) === group) && (!filter || filterOf(a?.target) === filter));
   }
@@ -147,7 +163,7 @@
     return out;
   }
 
-  const api = { KINDS: [...SOURCES.keys()], listUrl, loadKind, listedAssignments, tagsOf, targetRef, isExclusion, filterOf, matches, facets, groupNamesUrl, groupNames, afterRun, applyLine, runBulk };
+  const api = { KINDS: [...SOURCES.keys()], listUrl, loadKind, listedAssignments, tagsOf, targetRef, isExclusion, filterOf, isAssigned, sections, matches, facets, groupNamesUrl, groupNames, afterRun, applyLine, runBulk };
   if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = api; // node (test.js)
   globalThis.BulkAssignLib = api; // always: a stray `module` global must not hide the lib from the page
 })();
