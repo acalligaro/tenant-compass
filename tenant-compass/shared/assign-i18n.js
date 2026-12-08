@@ -22,6 +22,8 @@ __tenantCompassI18n.add({
     'assignForm.err.expired': 'session expirée, rechargez le portail',
     'assignForm.err.network': 'lecture impossible, rien envoyé',
     'assignForm.noToken': 'Aucun jeton d\'écriture : ouvrez une stratégie dans le portail et vérifiez que votre rôle est actif (PIM).',
+    'assignForm.clear': 'Tout décocher ({n})',
+    'assignForm.clearTitle': 'Décoche tous les éléments, y compris ceux qui ne sont pas affichés',
     'assignForm.tenantChanged': 'Le jeton ne correspond plus au tenant confirmé : rechargez le portail.',
   },
   en: {
@@ -45,6 +47,8 @@ __tenantCompassI18n.add({
     'assignForm.err.expired': 'session expired, reload the portal',
     'assignForm.err.network': 'read failed, nothing sent',
     'assignForm.noToken': 'No write token: open a policy in the portal and check that your role is active (PIM).',
+    'assignForm.clear': 'Clear selection ({n})',
+    'assignForm.clearTitle': 'Unchecks every item, including those not shown',
     'assignForm.tenantChanged': 'The token no longer matches the confirmed tenant: reload the portal.',
   },
 });

@@ -58,6 +58,7 @@ tenant-compass/
 │   ├── i18n.js                   Dictionnaires FR / EN du menu (60 clés), t(), applyI18n(), setLang(), i18nReady (popup uniquement)
 │   ├── i18n-page.js              Assistant i18n des scripts MAIN et du Journal : globalThis.__tenantCompassI18n { lang(), add(), t() }
 │   ├── i18n-page-isolated.js     Copie identique, injectée dans le monde ISOLATED (un fichier ne s'injecte qu'une fois par frame)
+│   ├── pace.js                   Délais ⚙ d'As-Built et Bulk Assignment recopiés sur <html> pour les scripts MAIN (ISOLATED world)
 │   └── lang/{fr,en}.js           Marqueur enregistré par background.js : pose <html data-tenant-compass-lang>
 ├── tenant-guard/
 │   ├── background.js             Importé par le service worker : état du tenant par onglet, badge
@@ -264,6 +265,7 @@ Plus `tenant-guard/background.js`, chargé par `importScripts` dans le service w
 | ID enregistré | Fichiers | World | run_at | allFrames | matches |
 |---|---|---|---|---|---|
 | `as-built` | `shared/drag.js`, `as-built/lib.js`, `as-built/page.js` | MAIN | `document_start` | oui | `intune.microsoft.com`, `endpoint.microsoft.com`, `entra.microsoft.com`, `portal.azure.com`, `*.portal.azure.net` |
+| `as-built-pace` | `shared/pace.js` (`i18n: false`) | ISOLATED | `document_start` | non | `intune.microsoft.com`, `endpoint.microsoft.com`, `entra.microsoft.com`, `portal.azure.com` |
 
 **Flux.**
 
@@ -312,7 +314,7 @@ sequenceDiagram
 
 **Données exportées.** Valeurs secrètes masquées (`(secret masqué)`) : `SecretSettingValue` du catalogue, valeurs OMA-URI `isEncrypted`, `tokenValue` et `qrCodeContent` (Android), `deviceAccountPassword`, `productKey`. Images retirées : `largeIcon`, logos de marque, `qrCodeImage`. ESP : les applications bloquantes (`selectedMobileAppIds`) sont nommées dans les documents, le JSON garde les identifiants. JSON : `exportedAt`, `tenantId` (claim `tid`), et par stratégie `type`, `base`, `policy`, `settings` / `definitionValues`, `assignments`, `filters`, `groups`. Les scripts (`scriptContent`, `detectionScriptContent`, `remediationScriptContent`, règles PowerShell des apps Win32, `preInstallScript` et `postInstallScript` des apps PKG macOS) sont décodés du Base64 en fichiers `.ps1`, `.sh` ou `.zsh` (extension du fichier d'origine, sinon shebang). Les profils personnalisés (`payload` macOS et iOS, `configurationXml`) donnent, octet pour octet, un `.mobileconfig` ou un fichier de préférences (`.plist`) ; dans les documents, une ligne renvoie au fichier. Les certificats de confiance (`trustedRootCertificate`, même champ sur tous les OS) donnent de la même façon un `.cer`, en DER ou PEM selon le fichier envoyé à Intune. Ces fichiers ne sont pas masqués, et le JSON garde le Base64.
 
-**Stockage.** Aucun `chrome.storage`. `localStorage` du portail : `tenant-compass:pos:as-built-fab`, `tenant-compass:pos:as-built-panel` (via `shared/drag.js`).
+**Stockage.** `chrome.storage.sync` `pace.asBuilt` : délai entre deux fichiers téléchargés, en secondes (0 par défaut, de 0 à 60), réglé dans ⚙. `shared/pace.js` (ISOLATED, frame du haut) le recopie dans `<html data-tenant-compass-pace-as-built>`, lu par `pause()` avant chaque fichier, 250 ms au minimum. `localStorage` du portail : `tenant-compass:pos:as-built-fab`, `tenant-compass:pos:as-built-panel` (via `shared/drag.js`).
 
 **UI.** Shadow DOM **fermé** (hôte `#as-built-host`), bouton « As-Built » en bas à gauche, panneau de 500 px : recherche, filtres type / OS, cases, mode « One Policy per file » / « Toutes dans un seul fichier », option « Exporter scripts et profils », boutons Markdown / Word / JSON / Copier MD, barre de progression.
 
@@ -587,6 +589,7 @@ Les paramètres `l=` et `mkt=` sont des comportements **observés**, **non docum
 | ID | Fichiers | Monde | Quand | Frames | Matches |
 |---|---|---|---|---|---|
 | `bulk-assign` | `shared/drag.js`, `shared/graph-bridge.js`, `shared/assign-lib.js`, `shared/assign-i18n.js`, `shared/assign-form.js`, `as-built/i18n.js`, `as-built/lib.js`, `policy-import/lib.js`, `bulk-assign/lib.js`, `bulk-assign/page.js` | MAIN | `document_start` | Toutes | `intune.microsoft.com`, `endpoint.microsoft.com`, `*.portal.azure.net` |
+| `bulk-assign-pace` | `shared/pace.js` (`i18n: false`) | ISOLATED | `document_start` | Haut | `intune.microsoft.com`, `endpoint.microsoft.com` |
 
 La liste réutilise `policySummary` et les libellés d'As-Built, et les règles de jeton de Policy Import : chaque fichier ne s'exécute qu'une fois par frame, que ces fonctions soient actives ou non.
 
@@ -606,7 +609,7 @@ La liste réutilise `policySummary` et les libellés d'As-Built, et les règles 
 
 **Journal.** Les écritures passent par `window.fetch` : Change Snapshot les observe, et la lecture de l'existant lui donne l'état « avant ». `tenantCompassSilent` évite une carte de ticket par objet.
 
-**Stockage.** Aucun. Positions : `bulk-assign-fab`, `bulk-assign-panel`.
+**Stockage.** `chrome.storage.sync` `pace.bulkAssign` : délai entre deux stratégies, en secondes (0 par défaut, de 0 à 60), réglé dans ⚙ et recopié par `shared/pace.js` dans `<html data-tenant-compass-pace-bulk-assign>`. `run()` le lit au lancement et le passe à `runBulk` (`delay`), qui attend au moins 250 ms. Positions : `bulk-assign-fab`, `bulk-assign-panel`.
 
 **UI.** Hôte `#bulk-assign`, Shadow DOM fermé. Comme pour Policy Import, le garde-clic de Tenant Guard ne voit pas ces boutons : le dialogue de confirmation fait office de garde, et OK reste un seul clic, y compris sur un tenant PROD (choix de l'utilisateur du 2026-11-05).
 
@@ -697,7 +700,8 @@ La liste réutilise `policySummary` et les libellés d'As-Built, et les règles 
 - Défauts : **tout à `true`, sauf `policyImport`, `bulkAssign` et `scopeCleanup`**, qui écrivent dans le tenant et restent un choix explicite. L'objet `DEFAULTS` est dupliqué dans `background.js` et `popup.js` (commentaire « keep in sync »). Les valeurs stockées sont fusionnées sur les défauts, donc une nouvelle fonction prend sa valeur par défaut chez les utilisateurs existants.
 - `popup.js` : chaque case générée écrit `features`, affiche le bouton de rechargement et redessine le menu.
 - `background.js` `apply()` : lit `features` et `lang`, **désenregistre tous** les scripts enregistrés, puis enregistre le marqueur `ui-lang` et ceux des fonctions actives (`SCRIPTS[clé]`, passés par `withI18n`). Une fonction sans entrée `SCRIPTS` (Set Tenant Language) n'enregistre rien. Si Tenant Guard est désactivé, le badge est vidé.
-- Déclencheurs : `runtime.onInstalled`, `runtime.onStartup`, `storage.onChanged` (zone `sync`, clé `features` ou `lang`).
+- Clé `chrome.storage.sync` **`paused`** (booléen, `false` par défaut) : bouton ⏻ de l'en-tête du menu. Vrai : `apply()` désenregistre tout et n'enregistre aucun script, pas même le marqueur `ui-lang` ; `features` n'est pas modifié, les choix reviennent quand `paused` repasse à faux. `popup.js` affiche alors toutes les fonctions comme inactives (pastilles, PIM, Set Tenant Language, cartes Tenant Guard).
+- Déclencheurs : `runtime.onInstalled`, `runtime.onStartup`, `storage.onChanged` (zone `sync`, clé `features`, `lang` ou `paused`).
 - **Sérialisation** : les appels passent par une file de promesses (`queue = queue.then(apply, apply)`), pour que deux bascules rapides n'entrelacent pas `unregister` / `register`.
 - **Rechargement nécessaire** : l'enregistrement ne touche pas les pages déjà chargées. Après une bascule ou un changement de langue, le popup affiche un seul bouton principal pleine largeur, `#reload-btn` (« Recharger l'onglet du portail pour appliquer (fonctions et langue) ↻ »), qui recharge l'onglet actif.
 
@@ -858,7 +862,7 @@ Tirées des commentaires `ponytail:` et du `README.md`.
 | `tenant-guard/content.js` | Détection par polling toutes les 1,5 s | `MutationObserver` si cela apparaît dans les profils |
 | `tenant-guard/lib.js` | Liste fixe de libellés gardés (EN / FR) | En faire un réglage si faux positifs / ratés |
 | `as-built/lib.js` | Plateforme déduite d'un préfixe du type OData | Étendre si une famille s'affiche « ? » |
-| `as-built/page.js` | Pause de 250 ms entre téléchargements | ZIP au-delà d'environ 50 fichiers |
+| `as-built/page.js` | Pause entre téléchargements : délai ⚙ `pace.asBuilt`, 250 ms au minimum | ZIP au-delà d'environ 50 fichiers |
 | `setting-inspector/lib.js` | `lookup` parcourt linéairement les clés en repli | Trie si cela devient lent |
 | `settings-explainer/page-hook.js` | Tag `data-se-def` mis en cache sur l'élément ; carte périmée si Knockout recycle le nœud | — |
 | `settings-explainer/content.js` | Chaque frame survolée charge sa propre copie de la base | Recherches dans le service worker si la mémoire pèse |

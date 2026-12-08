@@ -61,7 +61,9 @@ __tenantCompassI18n.add({
     'bulkAssign.err.noIntent': 'type de déploiement non pris en charge par cette application, rien envoyé',
     'bulkAssign.err.intentDevices': 'ce type de déploiement ne peut pas viser tous les appareils, rien envoyé',
     // Deployment types of the applications.
-    'bulkAssign.ui.intent': 'Type de déploiement des applications',
+    'bulkAssign.ui.intent': 'Type de déploiement des {n} application(s) cochée(s)',
+    'bulkAssign.ui.summary': 'Ajouter à {n} élément(s) coché(s) : {list}',
+    'bulkAssign.ui.summaryNone': 'Cochez des stratégies, profils, scripts ou applications : l\'affectation ci-dessous s\'applique à tous ces types.',
     'bulkAssign.ui.intentPick': 'Choisissez un type de déploiement',
     'bulkAssign.intent.required': 'Requis',
     'bulkAssign.intent.available': 'Disponible pour les appareils inscrits',
@@ -130,7 +132,9 @@ __tenantCompassI18n.add({
     'bulkAssign.err.noIntent': 'deployment type not supported by this app, nothing sent',
     'bulkAssign.err.intentDevices': 'this deployment type cannot target all devices, nothing sent',
     // Deployment types of the applications.
-    'bulkAssign.ui.intent': 'Deployment type of the apps',
+    'bulkAssign.ui.intent': 'Deployment type of the {n} checked app(s)',
+    'bulkAssign.ui.summary': 'Add to {n} checked item(s): {list}',
+    'bulkAssign.ui.summaryNone': 'Check policies, profiles, scripts or apps: the assignment below applies to all these types.',
     'bulkAssign.ui.intentPick': 'Choose a deployment type',
     'bulkAssign.intent.required': 'Required',
     'bulkAssign.intent.available': 'Available for enrolled devices',

@@ -91,14 +91,17 @@ Clic sur l'icône de l'extension. À gauche, la colonne **🌐 FR / 🌐 EN** ba
 *Menu rendu avec le code réel de `popup.html` et des tenants fictifs (Contoso) : la page de l'extension ne peut pas être capturée par l'outil d'automatisation.*
 
 - **FR / EN** (en-tête) : langue de l'extension, Français (FR) ou English (US) : menu, panneaux et cartes dans le portail, boîtes de confirmation, journal, intitulés des exports As-Built. Mémorisée dans le profil du navigateur ; par défaut, la langue du navigateur. Dans le portail, la langue s'applique au rechargement de l'onglet.
+- **⏻** (en-tête, entre FR / EN et ⚙) : met Tenant Compass en pause. Plus rien n'est injecté dans les portails, le menu n'affiche plus de fonction et l'en-tête passe au gris. Les cases cochées dans ⚙ sont gardées : un second clic les remet telles quelles. Comme pour une case, rechargez l'onglet du portail pour appliquer.
 - **Bouton bleu « Recharger l'onglet du portail pour appliquer (fonctions et langue) ↻ »** : apparaît après une activation, une désactivation ou un changement de langue.
 - **📋** (dans la pastille Change Snapshot) : ouvre le journal des modifications.
 - **⚙ Paramètres** (s'ouvrent sous les pastilles) :
   - **Affichage** : **Positions par défaut** replace les boutons et panneaux en bas à gauche.
   - **Fonctions** : une case par fonction, avec sa description. Une fonction décochée n'injecte plus aucun script. **Settings Explainer** et **OpenIntuneBaseline** apparaissent en retrait sous Setting Inspector : ce sont les trois sections de la même carte de paramètre, chacune activable seule, sans lien entre elles.
   - **Set Tenant Language · langues prédéfinies** : Langue 1 et Langue 2 (langue de la console et format régional), appliquées par les deux boutons 🌐 de la colonne de gauche.
+  - **As-Built** : délai entre deux fichiers téléchargés, en secondes (0 par défaut = instantané, de 0 à 60). Les fichiers d'un export (un par stratégie, scripts, CSV) partent un par un à ce rythme. Pris en compte sans recharger le portail.
   - **Carte de paramètre** : délai avant fermeture de la carte (Setting Inspector, Settings Explainer, OpenIntuneBaseline), en secondes (2 par défaut, de 0 à 60), pris en compte sans recharger le portail.
   - **Change Snapshot** : demande de ticket sur les tenants PROD / non-prod, suppression automatique des anciennes entrées et durée de conservation (voir [Change Snapshot](#change-snapshot)).
+  - **Bulk Assignment** : délai entre deux stratégies, en secondes (0 par défaut = instantané, de 0 à 60). Les écritures dans le tenant (affectation, scope tags) passent d'une stratégie à la suivante à ce rythme. Pris en compte au lancement suivant.
 - **Tenant Guard · tenants référencés** (vue principale) : correspondance, étiquette, couleur, PROD.
   - **Exporter (JSON)** : télécharge `tenant-guard-AAAA-MM-JJ.json` (`{ rules: [{ match, label, color, prod }], customColors: ["#rrggbb"] }`).
   - **Couleur** : voir [Tenant Guard](#tenant-guard).
@@ -145,7 +148,7 @@ Bouton **As-Built** en bas à gauche. Le panneau liste les stratégies et applic
 | ![Panneau As-Built : recherche, filtres, liste des stratégies, boutons d'export](docs/img/readme/fr/02-as-built-panneau.jpg) | ![As-Built avec trois stratégies cochées](docs/img/readme/fr/03-as-built-selection.jpg) |
 
 - Sources (console Intune) : catalogue de paramètres, profils de configuration, conformité, ADMX, applications, scripts PowerShell, scripts shell macOS, attributs personnalisés macOS, remédiations, profils Autopilot, appareils Autopilot, inscription (page d'état d'inscription ESP, restrictions, Windows Hello...), profils Apple ADE (DEP), profils d'inscription Android Enterprise / AOSP, personnalisation du tenant (profils de marque), rôles Intune (RBAC, avec leurs affectations : membres, étendue, balises), balises d'étendue.
-- Filtres : recherche par nom, type, OS. La case en tête de liste coche ou décoche tout ce qui est affiché.
+- Filtres : recherche par nom, type, OS. La case en tête de liste coche ou décoche tout ce qui est affiché. **Tout décocher (n)**, à droite de la recherche, vide toute la sélection, y compris les éléments masqués par les filtres ; n donne le nombre d'éléments cochés.
 - **Stratégie ouverte** : celle affichée dans le portail est placée en tête de liste, sans être cochée. Les éléments cochés remontent ensuite dans l'ordre où ils ont été cochés ; la liste ne défile pas quand un élément remonte.
 - **Appareils Autopilot** : un seul élément pour tout l'inventaire, exporté en plus en CSV (`autopilot-devices-<date>.csv`, séparateur `;`) : numéro de série, fabricant, modèle, group tag, utilisateur, état du profil et de l'inscription. **Le hachage matériel (HWID) n'est pas inclus** : Graph ne le renvoie pas pour un appareil déjà inscrit. Le fichier n'est donc pas réimportable dans Autopilot.
 - **Secrets masqués** : jeton d'inscription Android et contenu du QR code, mot de passe de compte Surface Hub, clé de produit. Les images (logos, QR code) ne sont pas exportées.
@@ -332,7 +335,7 @@ Une deuxième ligne ouvre les portails, sur le même tenant, chacun à la couleu
 Elle crée des stratégies Intune à partir des exports JSON d'As-Built, sans PowerShell, sans application à inscrire et sans Graph Explorer. Les appels passent bien par Microsoft Graph, avec la session du portail.
 
 1. Cliquer sur **Import**, au-dessus du bouton Assignment Search, puis choisir un ou plusieurs fichiers `.json`.
-2. Vérifier l'aperçu : chaque ligne indique le type, les avertissements et ce qui la bloque. Rien n'est écrit à cette étape.
+2. Vérifier l'aperçu : chaque ligne indique le type, les avertissements et ce qui la bloque. Rien n'est écrit à cette étape. **Tout décocher (n)** vide la sélection d'un clic.
 3. Cliquer sur **Importer (n)**, vérifier l'annuaire et le tenant affichés, puis cliquer sur **OK**.
 
 **Pris en charge** : catalogue de paramètres, profils de configuration (dont les profils personnalisés `.mobileconfig` et `.plist`), conformité, scripts PowerShell, scripts shell macOS, attributs personnalisés macOS, remédiations. Les autres types d'un export (applications, ADMX, inscription, rôles…) sont signalés et ignorés.
@@ -362,8 +365,8 @@ Graph valide chaque objet à la création : un type de profil rare peut être re
 
 Comme As-Built, elle liste vos stratégies. Au lieu de les exporter, elle leur ajoute une affectation et des scope tags, en une seule fois.
 
-1. Cliquer sur **Bulk Assign**, puis cocher les stratégies (recherche, filtres par type, par OS, par état d'affectation, par groupe affecté, par filtre d'affectation et par scope tag). Chaque ligne indique si la stratégie est affectée ; le survol affiche ses affectations et ses scope tags.
-2. Choisir une cible : un groupe Entra ID (recherche par nom, ou ID collé), **Tous les utilisateurs** ou **Tous les appareils**. En option : un filtre d'affectation, en inclusion ou en exclusion, et des scope tags.
+1. Cliquer sur **Bulk Assign**, puis cocher les stratégies (recherche, filtres par type, par OS, par état d'affectation, par groupe affecté, par filtre d'affectation et par scope tag). Chaque ligne indique si la stratégie est affectée ; le survol affiche ses affectations et ses scope tags. **Tout décocher (n)** vide la sélection, y compris les lignes masquées par les filtres. Sous la liste, une ligne compte les éléments cochés, type par type, au fur et à mesure (par exemple « Ajouter à 5 élément(s) coché(s) : Profils de configuration (3), Applications (2) »).
+2. Choisir une cible : un groupe Entra ID (recherche par nom, ou ID collé), **Tous les utilisateurs** ou **Tous les appareils**. En option : un filtre d'affectation, en inclusion ou en exclusion, et des scope tags. Cette affectation vaut pour tous les types cochés. Si la sélection contient des applications, choisir aussi leur type de déploiement (Requis, Disponible…), qui ne concerne qu'elles.
 3. Cliquer sur **Appliquer (n)**, vérifier le tenant, la cible et le nombre de stratégies, puis cliquer sur **OK**.
 
 **Pris en charge** : catalogue de paramètres, profils de configuration, conformité, modèles d'administration (ADMX), scripts PowerShell, scripts shell macOS, attributs personnalisés macOS, applications. Pas les remédiations (planning à choisir).
@@ -392,7 +395,7 @@ Comme As-Built, elle liste vos stratégies. Au lieu de les exporter, elle leur a
 Comme As-Built, elle affiche une liste. La liste déroulante **Scope tag à retirer** donne le scope tag à traiter : Default au départ, ou n'importe quel autre scope tag du tenant, chacun suivi de son nombre d'objets. La liste montre chaque stratégie et application qui porte ce scope tag, avec tous ses scope tags. Les objets sur lesquels le bouton peut agir viennent en premier.
 
 1. Cliquer sur **Scope Tags**, puis choisir le scope tag à retirer (Default par défaut).
-2. Cocher les objets (recherche, filtres par type et par OS).
+2. Cocher les objets (recherche, filtres par type et par OS). **Tout décocher (n)** vide la sélection, y compris les lignes masquées par les filtres.
 3. Cliquer sur **Retirer <scope tag> (n)**, vérifier le tenant et le nombre d'objets, puis cliquer sur **OK**.
 
 **Exporter (JSON)** télécharge la liste des objets cochés, sans rien modifier : ID, nom, type, OS et scope tags (ID et nom) de chacun, tels qu'affichés dans la liste.

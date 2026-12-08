@@ -82,6 +82,9 @@
     .lang button[aria-pressed=true] { background: #fff; color: #005a9e; }
     .gear { width: 30px; height: 30px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-size: 16px; }
     .gear:hover, .gear[aria-pressed=true] { background: rgba(255,255,255,.32); }
+    /* ⏻ off: grey header, white button with the red of the delete buttons */
+    header.paused { background: linear-gradient(135deg, #8a8886, #605e5c); }
+    #power[aria-pressed=false] { background: #fff; color: #a4262c; }
     .strip { margin: 0 0 10px; padding: 0 2px; }
     .chips { display: flex; flex-wrap: wrap; gap: 4px; }
     .chips > * { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
@@ -107,12 +110,13 @@
     <div class="lang" role="group" aria-label="Langue / Language">
       <button type="button" data-lang="fr" title="Français (FR)">FR</button><button type="button" data-lang="en" title="English (US)">EN</button>
     </div>
+    <button type="button" id="power" class="gear" aria-pressed="true">⏻</button>
     <button type="button" id="gear" class="gear" data-i18n-title="menu.settings" aria-pressed="false">⚙</button>
   </header>
   <main>
   <div class="strip">
     <div id="pl-col" class="pl-col pl-only" data-i18n-title="f.portalLanguage"></div>
-    <div data-i18n-title="menu.active"><div id="active-list" class="chips"></div><span id="none" class="hint" data-i18n="menu.none" hidden></span><span id="pl-msg" class="hint"></span></div>
+    <div data-i18n-title="menu.active"><div id="active-list" class="chips"></div><span id="none" class="hint" data-i18n="menu.none" hidden></span><span id="paused" class="hint" data-i18n="menu.paused" hidden></span><span id="pl-msg" class="hint"></span></div>
   </div>
   <button id="reload-btn" class="primary reload" data-i18n="menu.reloadBtn" hidden></button>
   <div class="pim-row pim-only">
@@ -151,6 +155,14 @@
     <p class="hint" data-i18n="pl.hint"></p>
   </section>
 
+  <section class="card ab-only">
+    <h2 data-i18n="ab.title"></h2>
+    <div class="actions">
+      <label class="pick-l"><span class="hint" data-i18n="ab.delay"></span><input type="number" id="pace-asBuilt" min="0" max="60" step="0.5" inputmode="decimal"></label>
+    </div>
+    <p class="hint" data-i18n="ab.delay.hint"></p>
+  </section>
+
   <section class="card se-only">
     <h2 data-i18n="se.title"></h2>
     <div class="actions">
@@ -166,6 +178,14 @@
     <label class="feature"><input type="checkbox" id="cs-purge"><div><b data-i18n="cs.purge"></b></div></label>
     <div class="actions"><label class="pick-l"><span class="hint" data-i18n="cs.days"></span><input type="number" id="cs-days" min="1" max="3650" step="1" inputmode="numeric"></label></div>
     <p class="hint" data-i18n="cs.hint"></p>
+  </section>
+
+  <section class="card ba-only">
+    <h2 data-i18n="ba.title"></h2>
+    <div class="actions">
+      <label class="pick-l"><span class="hint" data-i18n="ba.delay"></span><input type="number" id="pace-bulkAssign" min="0" max="60" step="0.5" inputmode="decimal"></label>
+    </div>
+    <p class="hint" data-i18n="ba.delay.hint"></p>
   </section>
 
   </div>

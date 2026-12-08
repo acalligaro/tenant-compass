@@ -146,14 +146,15 @@
   }
 
   // Strictly sequential. An expired session stops⁣​​‌​‌​​​​​​‌​​‌​‍​⁣ the series: the next lines say "not sent".
-  async function runBulk(items, plan, call, { pause, onProgress = () => {} }) {
+  // delay: ms between two lines (⚙ menu), never under PAUSE_MS. Retries keep their own waits.
+  async function runBulk(items, plan, call, { pause, delay = 0, onProgress = () => {} }) {
     const out = [];
     let stopped = false;
     for (let i = 0; i < items.length; i++) {
       let res;
       if (stopped) res = { assign: plan.target ? { status: 'notSent' } : null, tags: plan.tagIds?.length ? { status: 'notSent' } : null };
       else {
-        if (i) await pause(PAUSE_MS);
+        if (i) await pause(Math.max(PAUSE_MS, Number(delay) || 0));
         res = await applyLine(items[i], plan, call, pause);
         stopped = !!(res.assign?.expired || res.tags?.expired);
       }

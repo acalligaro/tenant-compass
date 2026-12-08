@@ -58,6 +58,8 @@
     button.act:hover:not(:disabled) { background: #106ebe; }
     button.act.ghost { background: #eff6fc; color: #005a9e; }
     button.act:disabled { background: #e1dfdd; color: #a19f9d; cursor: default; }
+    button.act.clear { flex: none; padding: 6px 10px; white-space: nowrap; }
+    .summary { margin-top: 4px; padding: 10px 16px 0; border-top: 1px solid #f3f2f1; color: #1b1a19; font-size: 12px; font-weight: 600; }
     .tools { display: flex; gap: 6px; }
     button.x { background: rgba(255,255,255,.15); color: #fff; border: 0; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
     .progress { height: 8px; border-radius: 999px; background: #edebe9; overflow: hidden; display: none; }
@@ -159,17 +161,24 @@
 
   function renderGo() {
     if (!panel) return;
-    const n = selected().length, v = form.value();
+    const sel = selected(), n = sel.length, v = form.value();
     ui.go.textContent = T('bulkAssign.ui.go', { n });
+    // Live count while checking, per type: the form below applies to every type, not only to the apps.
+    const kinds = new Map();
+    for (const i of sel) kinds.set(i.kind, (kinds.get(i.kind) || 0) + 1);
+    ui.summary.textContent = n ? T('bulkAssign.ui.summary', { n, list: [...kinds].map(([k, c]) => `${T('asBuilt.src.' + k)} (${c})`).join(', ') }) : T('bulkAssign.ui.summaryNone');
     // Deployment type of the apps checked: only the types one of them takes, no default. A wrong choice would install or remove software.
-    const apps = selected().filter(i => i.kind === 'app'), allowed = new Set(apps.flatMap(i => A.appIntents(i.odata)));
+    const apps = sel.filter(i => i.kind === 'app'), allowed = new Set(apps.flatMap(i => A.appIntents(i.odata)));
     ui.intentRow.hidden = !v.target || !apps.length;
+    ui.intentLabel.textContent = T('bulkAssign.ui.intent', { n: apps.length });
     for (const o of ui.intent.options) o.disabled = !!o.value && !allowed.has(o.value);
     if (ui.intent.selectedOptions[0]?.disabled) ui.intent.value = '';
     ui.go.disabled = running || !n || !v.complete || (!v.target && !v.tagIds.length) || (!!v.target && !!apps.length && !ui.intent.value);
     const shown = visible();
     ui.all.disabled = running || !shown.length;
     ui.all.checked = !!shown.length && shown.every(i => checked.has(i.key));
+    ui.clear.textContent = T('assignForm.clear', { n });
+    ui.clear.disabled = running || !n;
   }
 
   async function load() {
@@ -226,6 +235,7 @@
     if (plan.target?.groupId && plan.groupName) names.groups.set(plan.target.groupId, plan.groupName);
     const out = await B.runBulk(todo, plan, graph.call, {
       pause: sleep,
+      delay: Number(document.documentElement.dataset.tenantCompassPaceBulkAssign) * 1000 || 0, // ⚙ menu, see shared/pace.js
       onProgress: (i, res) => {
         results.set(todo[i].key, res);
         Object.assign(todo[i], B.afterRun(todo[i], plan, res));
@@ -255,6 +265,8 @@
       for (const i of visible()) ui.all.checked ? checked.add(i.key) : checked.delete(i.key);
       renderList();
     } });
+    // Rows hidden by the filters included, unlike the box above.
+    ui.clear = el('button', { className: 'act ghost clear', disabled: true, textContent: T('assignForm.clear', { n: 0 }), title: T('assignForm.clearTitle'), onclick: () => { checked.clear(); renderList(); } });
     ui.type = el('select', { onchange: renderList }, el('option', { value: '', textContent: T('bulkAssign.ui.allTypes') }), ...B.KINDS.map(k => el('option', { value: k, textContent: T('asBuilt.src.' + k) })));
     ui.os = el('select', { onchange: renderList }, el('option', { value: '', textContent: T('bulkAssign.ui.allOs') }));
     ui.state = el('select', { onchange: renderList, title: T('bulkAssign.ui.stateFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyState') }),
@@ -264,17 +276,20 @@
     ui.filter = el('select', { onchange: renderList, title: T('bulkAssign.ui.filterFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyFilter') }));
     ui.tag = el('select', { onchange: renderList, title: T('bulkAssign.ui.tagFilter') }, el('option', { value: '', textContent: T('bulkAssign.ui.anyTag') }));
     ui.list = el('div', { className: 'list' });
-    ui.intent = el('select', { onchange: renderGo, title: T('bulkAssign.ui.intent') }, el('option', { value: '', textContent: T('bulkAssign.ui.intentPick') }),
+    ui.intent = el('select', { onchange: renderGo, title: T('bulkAssign.ui.intentPick') }, el('option', { value: '', textContent: T('bulkAssign.ui.intentPick') }),
       ...Object.entries(INTENTS).map(([value, key]) => el('option', { value, textContent: T(key) })));
-    ui.intentRow = el('div', { className: 'bar', hidden: true }, el('span', { textContent: T('bulkAssign.ui.intent') }), ui.intent);
+    ui.intentLabel = el('span');
+    ui.intentRow = el('div', { className: 'field', hidden: true }, ui.intentLabel, ui.intent);
+    ui.summary = el('div', { className: 'summary' });
     form = window.__tenantCompassAssignForm({ call: graph.call, el, builtIn: true, filters: true, onChange: renderGo });
+    form.root.insertBefore(ui.intentRow, form.root.lastChild); // inside the assignment, before the scope tags: a sub-choice for the apps only
     ui.fill = el('i');
     ui.progress = el('div', { className: 'progress' }, ui.fill);
     ui.status = el('div', { className: 'status', textContent: lastStatus });
     ui.go = el('button', { className: 'act', disabled: true, textContent: T('bulkAssign.ui.go', { n: 0 }), onclick: askConfirm });
     const head = el('div', { className: 'head', title: T('bulkAssign.ui.drag') }, T('bulkAssign.ui.title'), el('span', { className: 'tools' }, ...(window.__tenantCompassPin ? [window.__tenantCompassPin('bulk-assign')] : []), el('button', { className: 'x', textContent: '×', title: T('bulkAssign.ui.close'), onclick: toggle })));
-    panel = el('div', { className: 'panel' }, head, el('div', { className: 'bar' }, ui.tenant), el('div', { className: 'bar' }, ui.all, ui.search),
-      el('div', { className: 'bar' }, ui.type, ui.os, ui.state), el('div', { className: 'bar' }, ui.group, ui.filter, ui.tag), ui.list, form.root, ui.intentRow, el('div', { className: 'foot' }, ui.progress, ui.status, ui.go));
+    panel = el('div', { className: 'panel' }, head, el('div', { className: 'bar' }, ui.tenant), el('div', { className: 'bar' }, ui.all, ui.search, ui.clear),
+      el('div', { className: 'bar' }, ui.type, ui.os, ui.state), el('div', { className: 'bar' }, ui.group, ui.filter, ui.tag), ui.list, ui.summary, form.root, el('div', { className: 'foot' }, ui.progress, ui.status, ui.go));
     ui.root.append(panel);
     opened();
     if (window.__tenantCompassDrag) window.__tenantCompassDrag(panel, head, 'bulk-assign-panel');

@@ -241,6 +241,13 @@ assert.deepStrictEqual(A.groupsIn(null), []);
   f = fake({ existing: { status: 200, body: {} }, assign: { status: 204 } });
   await B.runBulk(items, plan, f.call, { ...opts, onProgress: (i, res) => seen.push([i, res.assign.status]) });
   assert.deepStrictEqual(seen, [[0, 'done'], [1, 'done']]);
+  // ⚙ delay between two lines: a value in ms wins, 0 or missing keeps the 250 ms floor
+  for (const [delay, want] of [[3000, 3000], [0, 250], [100, 250], [undefined, 250]]) {
+    waits.length = 0;
+    f = fake({ existing: { status: 200, body: {} }, assign: { status: 204 } });
+    await B.runBulk(items, plan, f.call, { ...opts, delay });
+    assert.deepStrictEqual(waits, [want], String(delay));
+  }
 
   // Only assignable types are listed, each from a closed URL
   assert.deepStrictEqual(B.KINDS, ['sc', 'dc', 'comp', 'admx', 'ps', 'sh', 'cattr', 'app']);

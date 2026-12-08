@@ -9,6 +9,7 @@ const $id = id => document.getElementById(id);
 // Same page serves as the toolbar popup and as the options tab (import, native color picker): style the tab as a centered card.
 if (!chrome.extension.getViews({ type: 'popup' }).includes(window)) document.documentElement.classList.add('tab');
 let features = { ...DEFAULTS };
+let paused = false; // ⏻: storage.sync `paused`, read by background.js apply()
 
 function el(tag, props = {}, ...kids) {
   const n = Object.assign(document.createElement(tag), props);
@@ -53,7 +54,12 @@ const ACTIONS = {
 
 function render() {
   applyI18n();
-  const on = Object.keys(DEFAULTS).filter(k => features[k]);
+  const eff = paused ? {} : features; // ⏻ off: the menu shows every feature off, the ⚙ boxes keep the choices
+  const on = Object.keys(DEFAULTS).filter(k => eff[k]);
+  $id('power').setAttribute('aria-pressed', String(!paused));
+  $id('power').title = t(paused ? 'menu.power.on' : 'menu.power.off');
+  document.querySelector('header').classList.toggle('paused', paused);
+  $id('paused').hidden = !paused;
   // Compact: one chip per active feature (description as tooltip, full text in ⚙), quick action as an icon inside the chip.
   // Set Tenant Language and PIM are actions only, shown outside the chips (left column, buttons row).⁣​​‌​‌​​​​​​‌​​‌​‍​⁣
   // Set Tenant Language: one button per preset, stacked left of the chips (#pl-col). PIM: its own buttons row.
@@ -62,7 +68,7 @@ function render() {
     onclick: () => applyPortalLang(p) })));
   $id('active-list').replaceChildren(...on.filter(k => k !== 'pim' && k !== 'portalLanguage').map(k =>
     el('span', { title: t('f.' + k + '.desc') }, t('f.' + k), ...(ACTIONS[k] ? [ACTIONS[k]()] : []))));
-  $id('none').hidden = on.length > 0;
+  $id('none').hidden = paused || on.length > 0;
   $id('toggles').replaceChildren(...Object.keys(DEFAULTS).map(k => {
     const box = el('input', { type: 'checkbox', checked: features[k], onchange: () => {
       features = { ...features, [k]: box.checked };
@@ -72,12 +78,14 @@ function render() {
     } });
     return el('label', { className: k === 'settingsExplainer' || k === 'oibRecommendations' ? 'feature sub' : 'feature' }, box, el('div', {}, el('b', { textContent: t('f.' + k) }), el('span', { textContent: t('f.' + k + '.desc') })));
   }));
-  for (const n of document.querySelectorAll('.tg-only')) n.hidden = !features.tenantGuard;
-  for (const n of document.querySelectorAll('.pl-only')) n.hidden = !features.portalLanguage;
-  for (const n of document.querySelectorAll('.pim-only')) n.hidden = !features.pim;
-  for (const n of document.querySelectorAll('.cs-only')) n.hidden = !features.changeSnapshot;
+  for (const n of document.querySelectorAll('.tg-only')) n.hidden = !eff.tenantGuard;
+  for (const n of document.querySelectorAll('.pl-only')) n.hidden = !eff.portalLanguage;
+  for (const n of document.querySelectorAll('.pim-only')) n.hidden = !eff.pim;
+  for (const n of document.querySelectorAll('.cs-only')) n.hidden = !eff.changeSnapshot;
+  for (const n of document.querySelectorAll('.ab-only')) n.hidden = !eff.asBuilt;
+  for (const n of document.querySelectorAll('.ba-only')) n.hidden = !eff.bulkAssign;
   // Card close delay: applies to the setting card, whichever of its modules are on.
-  for (const n of document.querySelectorAll('.se-only')) n.hidden = !(features.settingInspector || features.settingsExplainer || features.oibRecommendations);
+  for (const n of document.querySelectorAll('.se-only')) n.hidden = !(eff.settingInspector || eff.settingsExplainer || eff.oibRecommendations);
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
 }
 
@@ -100,6 +108,13 @@ function openPim(active) {
 $id('pim-eligible').onclick = () => openPim(false);
 $id('pim-active').onclick = () => openPim(true);
 for (const p of ['entra', 'intune', 'defender']) $id('go-' + p).onclick = () => withSignals(signals => chrome.tabs.create({ url: Pim.portalUrl(p, signals) }));
+
+$id('power').onclick = () => {
+  paused = !paused;
+  chrome.storage.sync.set({ paused });
+  $id('reload-btn').hidden = false;
+  render();
+};
 
 $id('gear').onclick = () => {
   const open = $id('settings').hidden;
@@ -143,6 +158,16 @@ $id('se-delay').onchange = e => {
   chrome.storage.sync.set({ explainer: { ...SE_DEFAULT, hideDelay: v } });
 };
 
+// As-Built (between two downloaded files), Bulk Assignment (between two policies): seconds, 0 = instant (read live by shared/pace.js).
+const PACE_DEFAULT = { asBuilt: 0, bulkAssign: 0 };
+let pace = { ...PACE_DEFAULT };
+for (const k of Object.keys(PACE_DEFAULT)) $id('pace-' + k).onchange = e => {
+  const v = Math.min(60, Math.max(0, Number(e.target.value) || 0));
+  e.target.value = v;
+  pace = { ...pace, [k]: v };
+  chrome.storage.sync.set({ pace });
+};
+
 // Change Snapshot: ticket dialog per environment, auto-delete (read by change-snapshot/content.js and background.js).
 const CS_DEFAULT = { promptProd: true, promptNonProd: false, purge: true, retentionDays: 14 };
 let snapshot = { ...CS_DEFAULT };
@@ -157,8 +182,11 @@ $id('cs-days').onchange = e => {
   chrome.storage.sync.set({ snapshot });
 };
 
-Promise.all([i18nReady, chrome.storage.sync.get({ features: DEFAULTS, portalLangs: null, portalLang: null, explainer: SE_DEFAULT, snapshot: CS_DEFAULT })]).then(([, r]) => {
+Promise.all([i18nReady, chrome.storage.sync.get({ features: DEFAULTS, paused: false, portalLangs: null, portalLang: null, explainer: SE_DEFAULT, snapshot: CS_DEFAULT, pace: PACE_DEFAULT })]).then(([, r]) => {
+  pace = { ...PACE_DEFAULT, ...r.pace };
+  for (const k of Object.keys(PACE_DEFAULT)) $id('pace-' + k).value = pace[k];
   features = { ...DEFAULTS, ...r.features };
+  paused = r.paused === true;
   snapshot = { ...CS_DEFAULT, ...r.snapshot };
   for (const k of ['promptProd', 'promptNonProd', 'purge']) $id('cs-' + k).checked = snapshot[k];
   $id('cs-days').value = snapshot.retentionDays;

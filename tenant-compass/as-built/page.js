@@ -345,6 +345,7 @@
     button.act:active:not(:disabled) { transform: scale(.97); }
     button.act.ghost { background: #eff6fc; color: #005a9e; }
     button.act:disabled { background: #e1dfdd; color: #a19f9d; cursor: default; }
+    button.act.clear { flex: none; padding: 6px 10px; white-space: nowrap; }
     .tools { display: flex; gap: 6px; }
     button.x { background: rgba(255,255,255,.15); color: #fff; border: 0; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
     button.x:hover { background: rgba(255,255,255,.3); }
@@ -386,6 +387,13 @@
       for (const i of visible()) ui.all.checked ? checked.add(i.key) : checked.delete(i.key);
       renderList();
     } });
+    // Clears the whole selection, rows hidden by the filters included (the box above only touches the visible rows).
+    ui.clear = el('button', { className: 'act ghost clear', title: T('asBuilt.ui.clearTitle'), onclick: () => {
+      checked.clear();
+      ui.all.checked = false;
+      renderList();
+    } });
+    syncClear();
     ui.list = el('div', { className: 'list' });
     ui.status = el('div', { className: 'status' });
     ui.fill = el('i');
@@ -405,7 +413,7 @@
     const head = el('div', { className: 'head', title: T('asBuilt.ui.drag') }, CONSOLE === 'intune' ? 'As-Built Intune' : 'As-Built Entra', el('span', { className: 'tools' }, ...(window.__tenantCompassPin ? [window.__tenantCompassPin('as-built')] : []), el('button', { className: 'x', textContent: '×', title: T('asBuilt.ui.close'), onclick: toggle })));
     panel = el('div', { className: 'panel' },
       head,
-      el('div', { className: 'bar' }, ui.all, ui.search),
+      el('div', { className: 'bar' }, ui.all, ui.search, ui.clear),
       el('div', { className: 'bar' }, ui.type, ui.os),
       ui.list,
       el('div', { className: 'foot' }, ui.modes, scriptsOpt, el('div', { className: 'btns' }, ...ui.buttons), ui.progress, ui.status));
@@ -458,10 +466,16 @@
     return L.orderItems((items || []).filter(i => (!k || i.kind === k) && (!os || L.platformsOf(i).includes(os)) && (!q || String(i.name).toLowerCase().includes(q))), checked, current);
   }
 
+  const syncClear = () => {
+    ui.clear.textContent = T('asBuilt.ui.clear', { n: checked.size });
+    ui.clear.disabled = !checked.size;
+  };
+
   // moved: key of the row just (un)checked. The first visible row other than it⁣​​‌​‌​​​​​​‌​​‌​‍​⁣ stays at the same place on screen,
   // so rows moving to the top never slide the list under the pointer.
   function renderList(moved) {
     if (!items) return;
+    syncClear();
     const box = ui.list.getBoundingClientRect();
     const anchor = [...ui.list.children].find(r => r.dataset.key !== moved && r.getBoundingClientRect().bottom > box.top);
     const key = anchor?.dataset.key, offset = anchor ? anchor.getBoundingClientRect().top - box.top : 0;
@@ -478,7 +492,8 @@
   }
 
   // ponytail: spacing so Chrome doesn't drop rapid-fire downloads; zip if >50 files hurts⁣​​‌​‌​​​​​​‌​​‌​‍​⁣
-  const pause = () => new Promise(r => setTimeout(r, 250));
+  // ⚙ menu > As-Built: seconds between two files (shared/pace.js puts it on <html>). 0 = instant: still 250 ms.
+  const pause = () => new Promise(r => setTimeout(r, Math.max(250, Number(document.documentElement.dataset.tenantCompassPaceAsBuilt) * 1000 || 0)));
   const progress = (done, total) => { ui.progress.classList.add('on'); ui.fill.style.width = `${Math.round((done / total) * 100)}%`; };
 
   async function run(mode) {
@@ -508,16 +523,21 @@
         html: ['html', 'text/html;charset=utf-8', ps => L.toHtml(ps, title)],
         json: ['json', 'application/json', ps => JSON.stringify(L.toJson(ps, meta), null, 2)],
       };
+      // One pause between two files, none after the last: with a long ⚙ delay the status counts the files.
+      const files = mode === 'copy' ? 0 : (split ? policies.length : 1) + scripts.length;
+      let saved = 0;
+      const save = async (name, type, body) => {
+        if (saved) await pause();
+        status(T('asBuilt.status.downloading', { done: ++saved, total: files }));
+        download(name, type, body);
+      };
       if (mode === 'copy') await navigator.clipboard.writeText(L.toMarkdown(policies, title));
       else {
         const [ext, type, render] = FORMATS[mode];
-        if (!split) download(`as-built-${CONSOLE}-${stamp}.${ext}`, type, render(policies));
-        else for (const p of policies) {
-          download(L.fileName(p.name, ext, used), type, render([p]));
-          await pause();
-        }
+        if (!split) await save(`as-built-${CONSOLE}-${stamp}.${ext}`, type, render(policies));
+        else for (const p of policies) await save(L.fileName(p.name, ext, used), type, render([p]));
       }
-      for (const [name, body] of scripts) { download(name, name.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8', body); await pause(); }
+      for (const [name, body] of scripts) await save(name, name.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8', body);
       progress(total, total);
       status(T('asBuilt.status.exported', { n: policies.length }) + (mode === 'copy' ? T('asBuilt.status.toClipboard') : split ? T('asBuilt.status.toFiles', { n: policies.length }) : T('asBuilt.status.toOneFile')) + (scripts.length ? T('asBuilt.status.scripts', { n: scripts.length }) : ''));
     } catch (err) {

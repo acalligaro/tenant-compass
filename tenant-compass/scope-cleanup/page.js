@@ -47,6 +47,7 @@
     button.act:hover:not(:disabled) { background: #106ebe; }
     button.act.ghost { background: #eff6fc; color: #005a9e; }
     button.act:disabled { background: #e1dfdd; color: #a19f9d; cursor: default; }
+    button.act.clear { flex: none; padding: 6px 10px; white-space: nowrap; }
     .tools { display: flex; gap: 6px; }
     .foot .btns { display: flex; gap: 8px; }
     button.x { background: rgba(255,255,255,.15); color: #fff; border: 0; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
@@ -137,6 +138,8 @@
     const shown = checkable();
     ui.all.disabled = running || !shown.length;
     ui.all.checked = !!shown.length && shown.every(i => checked.has(i.key));
+    ui.clear.textContent = T('assignForm.clear', { n });
+    ui.clear.disabled = running || !n;
   }
 
   async function load() {
@@ -234,6 +237,8 @@
       for (const i of checkable()) ui.all.checked ? checked.add(i.key) : checked.delete(i.key);
       renderList();
     } });
+    // Rows hidden by the filters included, unlike the box above.
+    ui.clear = el('button', { className: 'act ghost clear', disabled: true, textContent: T('assignForm.clear', { n: 0 }), title: T('assignForm.clearTitle'), onclick: () => { checked.clear(); renderList(); } });
     ui.type = el('select', { onchange: renderList }, el('option', { value: '', textContent: T('scopeCleanup.ui.allTypes') }), ...C.KINDS.map(k => el('option', { value: k, textContent: T('asBuilt.src.' + k) })));
     ui.os = el('select', { onchange: renderList }, el('option', { value: '', textContent: T('scopeCleanup.ui.allOs') }));
     ui.onlyBox = el('input', { type: 'checkbox', checked: onlyRemovable, onchange: () => {
@@ -252,7 +257,7 @@
     ui.export = el('button', { className: 'act ghost', disabled: true, textContent: T('scopeCleanup.ui.export'), title: T('scopeCleanup.ui.exportTitle'), onclick: exportSelected });
     const head = el('div', { className: 'head', title: T('scopeCleanup.ui.drag') }, T('scopeCleanup.ui.title'), el('span', { className: 'tools' }, ...(window.__tenantCompassPin ? [window.__tenantCompassPin('scope-cleanup')] : []), el('button', { className: 'x', textContent: '×', title: T('scopeCleanup.ui.close'), onclick: toggle })));
     panel = el('div', { className: 'panel' }, head, el('div', { className: 'bar' }, ui.tenant),
-      el('div', { className: 'bar' }, el('span', { textContent: T('scopeCleanup.ui.tag') }), ui.tag), el('div', { className: 'bar' }, ui.all, ui.search),
+      el('div', { className: 'bar' }, el('span', { textContent: T('scopeCleanup.ui.tag') }), ui.tag), el('div', { className: 'bar' }, ui.all, ui.search, ui.clear),
       el('div', { className: 'bar' }, ui.type, ui.os), el('div', { className: 'bar' }, el('label', { className: 'opt' }, ui.onlyBox, ui.onlyText)), ui.list, el('div', { className: 'foot' }, ui.progress, ui.status, el('div', { className: 'btns' }, ui.export, ui.go)));
     ui.root.append(panel);
     opened();

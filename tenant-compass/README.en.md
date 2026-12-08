@@ -91,14 +91,17 @@ Click the extension icon. On the left, the **🌐 FR / 🌐 EN** column switches
 *Menu rendered with the actual `popup.html` code and fictitious tenants (Contoso): the extension page cannot be captured by the automation tool.*
 
 - **FR / EN** (header): extension language, French (FR) or English (US): menu, portal panels and cards, confirmation dialogs, log, As-Built export headings. Stored in the browser profile; defaults to the browser language. In the portal, the language applies when the tab reloads. It does **not** change the portal's own language.
+- **⏻** (header, between FR / EN and ⚙): pauses Tenant Compass. Nothing is injected in the portals any more, the menu shows no feature and the header turns grey. The boxes checked in ⚙ are kept: a second click brings them back as they were. As for a box, reload the portal tab to apply.
 - **Blue "Reload the portal tab to apply (features and language) ↻" button**: appears after turning a feature on or off, or changing the language.
 - **📋** (in the Change Snapshot pill): opens the change log.
 - **⚙ Settings** (open under the pills):
   - **Display**: **Reset positions** moves the buttons and panels back to the bottom left.
   - **Features**: one checkbox per feature, with its description. A cleared feature injects no script at all. **Settings Explainer** and **OpenIntuneBaseline** are indented under Setting Inspector: they are the three sections of the same setting card, each usable on its own, independent of each other.
   - **Set Tenant Language · preset languages**: Language 1 and Language 2 (console language and regional format), applied by the two 🌐 buttons of the left column.
+  - **As-Built**: delay between two downloaded files, in seconds (0 by default = instant, 0 to 60). The files of an export (one per policy, scripts, CSV) are downloaded one by one at that pace. Applied without reloading the portal.
   - **Setting card**: card close delay (Setting Inspector, Settings Explainer, OpenIntuneBaseline), in seconds (2 by default, 0 to 60), applied without reloading the portal.
   - **Change Snapshot**: ticket request on PROD / non-prod tenants, automatic deletion of old entries and retention (see [Change Snapshot](#change-snapshot)).
+  - **Bulk Assignment**: delay between two policies, in seconds (0 by default = instant, 0 to 60). The writes to the tenant (assignment, scope tags) go from one policy to the next at that pace. Applied at the next run.
 - **Tenant Guard · known tenants** (main view): match, label, color, PROD.
   - **Export (JSON)**: downloads `tenant-guard-YYYY-MM-DD.json` (`{ rules: [{ match, label, color, prod }], customColors: ["#rrggbb"] }`).
   - **Color**: see [Tenant Guard](#tenant-guard).
@@ -143,7 +146,7 @@ Tenant detection, by priority: URL (`tid=`, `tenantId=`, `ctid=`, `#@domain`), d
 | ![As-Built panel: search, filters, policy list, export buttons](docs/img/readme/en/02-as-built-panneau.jpg) | ![As-Built with three policies checked](docs/img/readme/en/03-as-built-selection.jpg) |
 
 - Sources (Intune console): settings catalog, configuration profiles, compliance, ADMX, apps, PowerShell scripts, macOS shell scripts, macOS custom attributes, remediations, Autopilot profiles, Autopilot devices, enrollment (Enrollment Status Page, restrictions, Windows Hello...), Apple ADE (DEP) profiles, Android Enterprise / AOSP enrollment profiles, tenant customization (branding profiles), Intune roles (RBAC, with their assignments: members, scope, tags), scope tags.
-- Filters: search by name, type, OS. The checkbox at the top of the list checks or clears everything shown.
+- Filters: search by name, type, OS. The checkbox at the top of the list checks or clears everything shown. **Clear selection (n)**, right of the search box, empties the whole selection, items hidden by the filters included; n is the number of checked items.
 - **Open policy**: the one shown in the portal is placed at the top of the list, without being checked. Checked items then move up in the order they were checked; the list does not scroll when an item moves up.
 - **Autopilot devices**: one item for the whole inventory, also exported as CSV (`autopilot-devices-<date>.csv`, `;` separator): serial number, manufacturer, model, group tag, user, profile and enrollment state. **The hardware hash (HWID) is not included**: Graph does not return it for a registered device, so the file cannot be imported back into Autopilot.
 - **Masked secrets**: Android enrollment token and QR code content, Surface Hub account password, product key. Images (logos, QR code) are not exported.
@@ -330,7 +333,7 @@ A second row opens the portals, on the same tenant, each in the color of its ico
 It creates Intune policies from As-Built JSON exports, without PowerShell, without an app registration and without Graph Explorer. The calls still go through Microsoft Graph, with the portal session.
 
 1. Click **Import**, above the Assignment Search button, then choose one or more `.json` files.
-2. Check the preview: each row shows the type, the warnings and what blocks it. Nothing is written at this step.
+2. Check the preview: each row shows the type, the warnings and what blocks it. Nothing is written at this step. **Clear selection (n)** empties the selection in one click.
 3. Click **Import (n)**, check the directory and tenant shown, then click **OK**.
 
 **Supported**: settings catalog, configuration profiles (including `.mobileconfig` and `.plist` custom profiles), compliance, PowerShell scripts, macOS shell scripts, macOS custom attributes, remediations. Other types in an export (apps, ADMX, enrollment, roles…) are flagged and ignored.
@@ -360,8 +363,8 @@ Graph validates each object on creation: a rare profile type may be refused, and
 
 Like As-Built, it lists your policies. Instead of exporting them, it adds an assignment and scope tags to them, in one go.
 
-1. Click **Bulk Assign**, then check the policies (search, filters by type, OS, assignment state, assigned group, assignment filter and scope tag). Each row shows whether the policy is assigned; hovering it shows its assignments and scope tags.
-2. Choose a target: an Entra ID group (search by name, or pasted ID), **All users** or **All devices**. As options: an assignment filter, included or excluded, and scope tags.
+1. Click **Bulk Assign**, then check the policies (search, filters by type, OS, assignment state, assigned group, assignment filter and scope tag). Each row shows whether the policy is assigned; hovering it shows its assignments and scope tags. **Clear selection (n)** empties the selection, rows hidden by the filters included. Below the list, a line counts the checked items by type as you check them (for example "Add to 5 checked item(s): Configuration profiles (3), Apps (2)").
+2. Choose a target: an Entra ID group (search by name, or pasted ID), **All users** or **All devices**. As options: an assignment filter, included or excluded, and scope tags. This assignment applies to every checked type. If the selection holds apps, also choose their deployment type (Required, Available…), which applies to them only.
 3. Click **Apply (n)**, check the tenant, the target and the number of policies, then click **OK**.
 
 **Supported**: settings catalog, configuration profiles, compliance, administrative templates (ADMX), PowerShell scripts, macOS shell scripts, macOS custom attributes, apps. Not remediations (a schedule to choose).
@@ -390,7 +393,7 @@ Like As-Built, it lists your policies. Instead of exporting them, it adds an ass
 Like As-Built, it shows a list. The **Scope tag to remove** drop-down list gives the scope tag to process: Default at first, or any other scope tag of the tenant, each followed by its number of objects. The list shows each policy and app holding that scope tag, with all its scope tags. The objects the button can act on come first.
 
 1. Click **Scope Tags**, then choose the scope tag to remove (Default by default).
-2. Check the objects (search, filters by type and OS).
+2. Check the objects (search, filters by type and OS). **Clear selection (n)** empties the selection, rows hidden by the filters included.
 3. Click **Remove <scope tag> (n)**, check the tenant and the number of objects, then click **OK**.
 
 **Export (JSON)** downloads the list of checked objects, without changing anything: ID, name, type, OS and scope tags (ID and name) of each, as shown in the list.

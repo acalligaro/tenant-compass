@@ -37,6 +37,14 @@ const SCRIPTS = {
     allFrames: true,
     runAt: 'document_start',
     world: 'MAIN',
+  }, {
+    // ⚙ download delay for page.js (MAIN world, no chrome.storage). Top frame only: the downloads start there.
+    // No dictionary: as-built/i18n.js must stay with the MAIN script (one injection per file and frame, see withI18n).
+    id: 'as-built-pace',
+    i18n: false,
+    matches: ['https://intune.microsoft.com/*', 'https://endpoint.microsoft.com/*', 'https://entra.microsoft.com/*', 'https://portal.azure.com/*'],
+    js: ['shared/pace.js'],
+    runAt: 'document_start',
   }],
   // The setting card. Three modules toggled separately (Setting Inspector details, Settings Explainer, OpenIntuneBaseline recommendations),⁣​​‌​‌​​​​​​‌​​‌​‍​⁣
   // shown in this one card: injected when any of them is on (see apply()), content.js reads `features` to pick the sections.
@@ -105,6 +113,13 @@ const SCRIPTS = {
     allFrames: true,
     runAt: 'document_start',
     world: 'MAIN',
+  }, {
+    // ⚙ delay between two policies, same bridge as As-Built (see SCRIPTS.asBuilt). Top frame only: the series runs there.
+    id: 'bulk-assign-pace',
+    i18n: false,
+    matches: ['https://intune.microsoft.com/*', 'https://endpoint.microsoft.com/*'],
+    js: ['shared/pace.js'],
+    runAt: 'document_start',
   }],
   scopeCleanup: [{
     id: 'scope-cleanup',
@@ -130,8 +145,8 @@ const withI18n = ({ i18n, ...s }) => i18n === false ? s : ({ ...s, js: [s.world 
   s.js[s.js.length - 1].split('/')[0] + '/i18n.js', ...s.js] });
 
 async function apply() {
-  const { features, lang } = await chrome.storage.sync.get({ features: DEFAULTS, lang: '' });
-  const on = { ...DEFAULTS, ...features };
+  const { features, lang, paused } = await chrome.storage.sync.get({ features: DEFAULTS, lang: '', paused: false });
+  const on = paused ? {} : { ...DEFAULTS, ...features }; // ⏻ in the menu: every feature off, the per-feature choices are kept
   on.settingsExplainer = on.settingInspector || on.settingsExplainer || on.oibRecommendations; // one card, see SCRIPTS.settingsExplainer
   const ui = LANGS.includes(lang) ? lang : defaultLang();
   const ids = (await chrome.scripting.getRegisteredContentScripts()).map(s => s.id);
@@ -140,7 +155,7 @@ async function apply() {
     { id: 'ui-lang', matches: PORTALS, js: [`shared/lang/${ui}.js`], allFrames: true, runAt: 'document_start' },
     ...Object.keys(SCRIPTS).filter(k => on[k]).flatMap(k => SCRIPTS[k]).map(withI18n),
   ];
-  await chrome.scripting.registerContentScripts(wanted);
+  if (!paused) await chrome.scripting.registerContentScripts(wanted);
   if (!on.tenantGuard) chrome.action.setBadgeText({ text: '' });
 }
 
@@ -150,4 +165,4 @@ const sync = () => (queue = queue.then(apply, apply).catch(e => console.error('[
 
 chrome.runtime.onInstalled.addListener(sync);
 chrome.runtime.onStartup.addListener(sync);
-chrome.storage.onChanged.addListener((c, area) => { if (area === 'sync' && (c.features || c.lang)) sync(); });
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'sync' && (c.features || c.lang || c.paused)) sync(); });
